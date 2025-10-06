@@ -1,6 +1,7 @@
 
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { Prisma } from '@prisma/client';
 
 export async function GET() {
   try {
@@ -52,7 +53,7 @@ export async function POST(request: Request) {
                 }
             }
 
-            const licenseData = {
+            const licenseData: Prisma.LicenseCreateInput = {
               Contratto: String(item.Contratto ?? ''),
               Produttore: String(item.Produttore ?? ''),
               Prodotto: String(item.Prodotto ?? ''),
@@ -93,4 +94,40 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ message: 'Failed to save data to database. Ensure data matches the License model.' }, { status: 500 });
   }
+}
+
+
+export async function DELETE(request: Request) {
+    try {
+        const { ids } = await request.json();
+        
+        if (!Array.isArray(ids) || ids.some(id => typeof id !== 'number')) {
+            return NextResponse.json({ message: 'Invalid input. Expected an array of numbers.' }, { status: 400 });
+        }
+        
+        // Before deleting licenses, we must delete related records in `LicensesOnSuppliers`
+        await prisma.licensesOnSuppliers.deleteMany({
+            where: {
+                licenseId: { in: ids },
+            },
+        });
+        
+        const deleteResponse = await prisma.license.deleteMany({
+            where: {
+                id: { in: ids },
+            },
+        });
+
+        return NextResponse.json({ message: `${deleteResponse.count} record(s) deleted successfully` }, { status: 200 });
+
+    } catch (error) {
+        console.error('Failed to delete licenses:', error);
+        if (error instanceof Prisma.PrismaClientKnownRequestError) {
+             return NextResponse.json({ message: `Failed to delete records: ${error.message}`}, { status: 409 });
+        }
+        if (error instanceof SyntaxError) {
+            return NextResponse.json({ message: 'Invalid JSON payload provided' }, { status: 400 });
+        }
+        return NextResponse.json({ message: 'Failed to delete data from database.' }, { status: 500 });
+    }
 }

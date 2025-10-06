@@ -33,12 +33,12 @@ export async function POST(request: Request) {
           const anno = parseInt(String(item.anno), 10);
           const licenseExists = licenseProductSet.has(item.prodotto);
 
-          const rdaData = {
+          const rdaData: Prisma.RdaCreateInput = {
               rda: String(item.rda ?? ''),
               prodotto: String(item.prodotto ?? ''),
               anno: isNaN(anno) ? new Date().getFullYear() : anno,
               rivenditore: String(item.rivenditore ?? ''),
-              licenseId: licenseExists ? item.prodotto : null,
+              license: licenseExists ? { connect: { Prodotto: item.prodotto } } : undefined,
           };
 
           await tx.rda.upsert({
@@ -61,4 +61,32 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ message: 'Failed to save data to database. Ensure data matches the RDA model.' }, { status: 500 });
   }
+}
+
+export async function DELETE(request: Request) {
+    try {
+        const { ids } = await request.json();
+        
+        if (!Array.isArray(ids) || ids.some(id => typeof id !== 'number')) {
+            return NextResponse.json({ message: 'Invalid input. Expected an array of numbers.' }, { status: 400 });
+        }
+        
+        const deleteResponse = await prisma.rda.deleteMany({
+            where: {
+                id: { in: ids },
+            },
+        });
+
+        return NextResponse.json({ message: `${deleteResponse.count} record(s) deleted successfully` }, { status: 200 });
+
+    } catch (error) {
+        console.error('Failed to delete RDAs:', error);
+        if (error instanceof Prisma.PrismaClientKnownRequestError) {
+             return NextResponse.json({ message: `Failed to delete records: ${error.message}`}, { status: 409 });
+        }
+        if (error instanceof SyntaxError) {
+            return NextResponse.json({ message: 'Invalid JSON payload provided' }, { status: 400 });
+        }
+        return NextResponse.json({ message: 'Failed to delete data from database.' }, { status: 500 });
+    }
 }

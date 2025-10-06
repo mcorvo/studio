@@ -9,9 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableCaption } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Download, ArrowUpDown, AlertCircle, CheckCircle2Icon, PlusCircle, Save, CalendarIcon, BellRing, LogIn, Building, FileText, LibrarySquare } from 'lucide-react';
+import { Download, ArrowUpDown, AlertCircle, CheckCircle2Icon, PlusCircle, Save, CalendarIcon, BellRing, LogIn, Building, FileText, LibrarySquare, Trash2 } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
+import { Checkbox } from "@/components/ui/checkbox";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
@@ -285,7 +286,9 @@ const LicenseManagementPage: NextPage = () => {
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const { toast } = useToast();
   const [isConfirmationDialogOpen, setConfirmationDialogOpen] = useState(false);
+  const [isDeleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [pendingEditCell, setPendingEditCell] = useState<EditingCell | null>(null);
+  const [selectedRows, setSelectedRows] = useState(new Set<number>());
 
   const isAdmin = useMemo(() => session?.user?.clientRoles?.includes('administrator') ?? false, [session]);
 
@@ -295,6 +298,7 @@ const LicenseManagementPage: NextPage = () => {
     setError(null);
     setSuccessMessage(null);
     setEditingCell(null);
+    setSelectedRows(new Set());
     try {
       const response = await fetch('/api/tabledata');
       if (!response.ok) {
@@ -363,6 +367,40 @@ const LicenseManagementPage: NextPage = () => {
     }
   }, [tableData, loadDataFromDB, isAdmin]);
 
+  const handleDeleteRows = useCallback(async () => {
+    if (!isAdmin) {
+      setError("You do not have permission to delete data.");
+      return;
+    }
+    if (selectedRows.size === 0) {
+      setError("No rows selected to delete.");
+      return;
+    }
+    setIsLoading(true);
+    setError(null);
+    setSuccessMessage(null);
+    try {
+      const response = await fetch('/api/tabledata', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ids: Array.from(selectedRows) }),
+      });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || `Failed to delete data: ${response.statusText}`);
+      }
+      setSuccessMessage(`${selectedRows.size} record(s) deleted successfully.`);
+      loadDataFromDB(); // Reload data to get a fresh state
+    } catch (err) {
+      setError(`Failed to delete data: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setIsLoading(false);
+      setDeleteDialogOpen(false);
+    }
+  }, [selectedRows, loadDataFromDB, isAdmin]);
+
   const sortedTableData = useMemo(() => {
     if (!tableData) return null;
     let sortableItems = [...tableData];
@@ -404,9 +442,10 @@ const LicenseManagementPage: NextPage = () => {
     setError(null);
     setEditingCell(null);
     try {
-      const csvHeader = tableHeaders.map(escapeCsvCell).join(',');
+      const exportableHeaders = tableHeaders.filter(h => h !== 'id');
+      const csvHeader = exportableHeaders.map(escapeCsvCell).join(',');
       const csvRows = sortedTableData.map(row =>
-        tableHeaders.map(header => escapeCsvCell(row[header])).join(',')
+        exportableHeaders.map(header => escapeCsvCell(row[header])).join(',')
       );
       const csvContent = `${csvHeader}\n${csvRows.join('\n')}`;
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -527,6 +566,25 @@ const LicenseManagementPage: NextPage = () => {
     setError(null);
   }, [isLoading, isAdmin]);
 
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      const allIds = new Set(tableData?.map(row => row.id).filter(id => id));
+      setSelectedRows(allIds);
+    } else {
+      setSelectedRows(new Set());
+    }
+  };
+
+  const handleSelectRow = (id: number, checked: boolean) => {
+    const newSelectedRows = new Set(selectedRows);
+    if (checked) {
+      newSelectedRows.add(id);
+    } else {
+      newSelectedRows.delete(id);
+    }
+    setSelectedRows(newSelectedRows);
+  };
+
   const handleNotify = useCallback(async () => {
     setIsNotifying(true);
     setError(null);
@@ -618,6 +676,21 @@ const LicenseManagementPage: NextPage = () => {
         </AlertDialogContent>
       </AlertDialog>
 
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Confirm Deletion</AlertDialogTitle>
+                <AlertDialogDescription>
+                    Are you sure you want to delete {selectedRows.size} selected record(s)? This action cannot be undone.
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel onClick={() => setDeleteDialogOpen(false)}>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDeleteRows} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {(isLoading && status === 'authenticated') && (
         <Alert variant="default" className="mb-8 shadow-md rounded-md border-blue-500/50">
             <div className="flex items-center">
@@ -669,6 +742,18 @@ const LicenseManagementPage: NextPage = () => {
               </Button>
               {isAdmin && (
                 <>
+                  {selectedRows.size > 0 && (
+                    <Button
+                      onClick={() => setDeleteDialogOpen(true)}
+                      variant="destructive"
+                      className="text-white rounded-md w-full md:w-auto"
+                      aria-label="Delete selected rows"
+                      disabled={isLoading || isNotifying}
+                    >
+                      <Trash2 className="mr-2 h-5 w-5" />
+                      Delete ({selectedRows.size})
+                    </Button>
+                   )}
                    <Button
                     onClick={saveDataToDB}
                     variant="default"
@@ -721,6 +806,16 @@ const LicenseManagementPage: NextPage = () => {
                 <TableCaption className="py-4">{tableData.length > 0 ? 'Data from database' : 'No data source'}. {sortedTableData.length > 0 ? `Found ${sortedTableData.length} rows.` : ''}</TableCaption>
                 <TableHeader className="bg-muted/50">
                   <TableRow>
+                     {isAdmin && (
+                        <TableHead className="w-[50px] p-2">
+                           <Checkbox
+                            checked={selectedRows.size > 0 && selectedRows.size === tableData?.filter(r => r.id).length}
+                            onCheckedChange={(checked) => handleSelectAll(checked as boolean)}
+                            aria-label="Select all rows"
+                            disabled={!tableData?.some(r => r.id)}
+                           />
+                        </TableHead>
+                     )}
                     {tableHeaders.map((headerKey) => (
                       <TableHead
                         key={headerKey}
@@ -743,7 +838,18 @@ const LicenseManagementPage: NextPage = () => {
                 </TableHeader>
                 <TableBody>
                   {sortedTableData.map((row, rowIndex) => (
-                    <TableRow key={row.id || rowIndex} className="hover:bg-muted/20 transition-colors data-[state=selected]:bg-muted">
+                    <TableRow key={row.id || rowIndex} className="hover:bg-muted/20 transition-colors data-[state=selected]:bg-muted" data-state={selectedRows.has(row.id) ? 'selected' : ''}>
+                      {isAdmin && (
+                        <TableCell className="p-2">
+                            {row.id && (
+                                <Checkbox
+                                    checked={selectedRows.has(row.id)}
+                                    onCheckedChange={(checked) => handleSelectRow(row.id, checked as boolean)}
+                                    aria-label={`Select row ${rowIndex + 1}`}
+                                />
+                            )}
+                        </TableCell>
+                      )}
                       {tableHeaders.map((headerKey) => (
                         <TableCell
                           key={`${row.id || rowIndex}-${headerKey}`}
@@ -891,5 +997,3 @@ const LicenseManagementPage: NextPage = () => {
 };
 
 export default LicenseManagementPage;
-
-    

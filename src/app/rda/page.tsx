@@ -9,10 +9,11 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableCaption } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowUpDown, AlertCircle, CheckCircle2Icon, PlusCircle, Save, LogIn, FileText, Link2 } from 'lucide-react';
+import { ArrowUpDown, AlertCircle, CheckCircle2Icon, PlusCircle, Save, LogIn, FileText, Link2, Trash2 } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Checkbox } from "@/components/ui/checkbox";
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -184,7 +185,9 @@ const RdaManagementPage: NextPage = () => {
   const [editingCell, setEditingCell] = useState<EditingCell | null>(null);
   const [currentEditValue, setCurrentEditValue] = useState<string>('');
   const [isConfirmationDialogOpen, setConfirmationDialogOpen] = useState(false);
+  const [isDeleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [pendingEditCell, setPendingEditCell] = useState<EditingCell | null>(null);
+  const [selectedRows, setSelectedRows] = useState(new Set<number>());
 
   const isAdmin = useMemo(() => session?.user?.clientRoles?.includes('administrator') ?? false, [session]);
 
@@ -193,6 +196,7 @@ const RdaManagementPage: NextPage = () => {
     setError(null);
     setSuccessMessage(null);
     setEditingCell(null);
+    setSelectedRows(new Set<number>());
     try {
       const response = await fetch('/api/rda');
       if (!response.ok) {
@@ -259,6 +263,40 @@ const RdaManagementPage: NextPage = () => {
       setIsLoading(false);
     }
   }, [tableData, loadDataFromDB, isAdmin]);
+
+  const handleDeleteRows = useCallback(async () => {
+    if (!isAdmin) {
+      setError("You do not have permission to delete data.");
+      return;
+    }
+    if (selectedRows.size === 0) {
+      setError("No rows selected to delete.");
+      return;
+    }
+    setIsLoading(true);
+    setError(null);
+    setSuccessMessage(null);
+    try {
+      const response = await fetch('/api/rda', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ids: Array.from(selectedRows) }),
+      });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || `Failed to delete data: ${response.statusText}`);
+      }
+      setSuccessMessage(`${selectedRows.size} record(s) deleted successfully.`);
+      loadDataFromDB(); // Reload data to get a fresh state
+    } catch (err) {
+      setError(`Failed to delete data: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setIsLoading(false);
+      setDeleteDialogOpen(false);
+    }
+  }, [selectedRows, loadDataFromDB, isAdmin]);
 
   const sortedTableData = useMemo(() => {
     if (!tableData) return null;
@@ -363,6 +401,25 @@ const RdaManagementPage: NextPage = () => {
     setError(null);
   }, [isLoading, isAdmin]);
 
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      const allIds = new Set(tableData?.map(row => row.id).filter(id => id));
+      setSelectedRows(allIds);
+    } else {
+      setSelectedRows(new Set());
+    }
+  };
+
+  const handleSelectRow = (id: number, checked: boolean) => {
+    const newSelectedRows = new Set(selectedRows);
+    if (checked) {
+      newSelectedRows.add(id);
+    } else {
+      newSelectedRows.delete(id);
+    }
+    setSelectedRows(newSelectedRows);
+  };
+
   if (status === "loading") {
       return (
         <div className="flex items-center justify-center min-h-screen">
@@ -401,6 +458,21 @@ const RdaManagementPage: NextPage = () => {
                   <AlertDialogAction onClick={proceedWithEdit}>Edit</AlertDialogAction>
               </AlertDialogFooter>
           </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Confirm Deletion</AlertDialogTitle>
+                <AlertDialogDescription>
+                    Are you sure you want to delete {selectedRows.size} selected record(s)? This action cannot be undone.
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel onClick={() => setDeleteDialogOpen(false)}>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDeleteRows} className="bg-destructive hover:bg-destructive/90">Delete</AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
       </AlertDialog>
       
       {isLoading && (
@@ -445,6 +517,18 @@ const RdaManagementPage: NextPage = () => {
             <div className="flex flex-col md:flex-row gap-2 w-full md:w-auto flex-wrap justify-end">
               {isAdmin && (
                 <>
+                  {selectedRows.size > 0 && (
+                    <Button
+                        onClick={() => setDeleteDialogOpen(true)}
+                        variant="destructive"
+                        className="text-white rounded-md w-full md:w-auto"
+                        aria-label="Delete selected rows"
+                        disabled={isLoading}
+                    >
+                        <Trash2 className="mr-2 h-5 w-5" />
+                        Delete ({selectedRows.size})
+                    </Button>
+                  )}
                   <Button
                     onClick={saveDataToDB}
                     variant="default"
@@ -487,6 +571,16 @@ const RdaManagementPage: NextPage = () => {
                 <TableCaption className="py-4">Data from database. Found {sortedTableData.length} rows.</TableCaption>
                 <TableHeader className="bg-muted/50">
                   <TableRow>
+                     {isAdmin && (
+                        <TableHead className="w-[50px] p-2">
+                           <Checkbox
+                            checked={selectedRows.size > 0 && selectedRows.size === tableData?.filter(r => r.id).length}
+                            onCheckedChange={(checked) => handleSelectAll(checked as boolean)}
+                            aria-label="Select all rows"
+                            disabled={!tableData?.some(r => r.id)}
+                           />
+                        </TableHead>
+                     )}
                     {tableHeaders.map((headerKey) => (
                       <TableHead
                         key={headerKey}
@@ -509,7 +603,18 @@ const RdaManagementPage: NextPage = () => {
                 </TableHeader>
                 <TableBody>
                   {sortedTableData.map((row, rowIndex) => (
-                    <TableRow key={row.id || rowIndex} className="hover:bg-muted/20 transition-colors data-[state=selected]:bg-muted">
+                    <TableRow key={row.id || rowIndex} className="hover:bg-muted/20 transition-colors data-[state=selected]:bg-muted" data-state={selectedRows.has(row.id) ? 'selected' : ''}>
+                      {isAdmin && (
+                        <TableCell className="p-2">
+                            {row.id && (
+                                <Checkbox
+                                    checked={selectedRows.has(row.id)}
+                                    onCheckedChange={(checked) => handleSelectRow(row.id, checked as boolean)}
+                                    aria-label={`Select row ${rowIndex + 1}`}
+                                />
+                            )}
+                        </TableCell>
+                      )}
                       {tableHeaders.map((headerKey) => (
                         <TableCell
                           key={`${row.id || rowIndex}-${headerKey}`}
@@ -534,7 +639,7 @@ const RdaManagementPage: NextPage = () => {
                                className={`p-3 truncate w-full h-full box-border min-h-[2.5rem] flex items-center ${isAdmin && headerKey !== 'id' ? 'cursor-pointer hover:bg-muted/30' : 'text-muted-foreground'}`}
                                title={getDisplayValue(row[headerKey])}
                              >
-                               { headerKey === 'rda' && getDisplayValue(row[headerKey]).startsWith('https') ? (
+                               { headerKey === 'rda' && getDisplayValue(row[headerKey]).startsWith('http') ? (
                                     <a href={getDisplayValue(row[headerKey])} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-blue-500 hover:underline">
                                         <Link2 className="h-4 w-4" />
                                         {getDisplayValue(row[headerKey])}
@@ -560,5 +665,3 @@ const RdaManagementPage: NextPage = () => {
 };
 
 export default RdaManagementPage;
-
-    

@@ -36,7 +36,7 @@ export async function POST(request: Request) {
 
     await prisma.$transaction(async (tx) => {
         for (const item of body) {
-            const supplierData = {
+            const supplierData: Prisma.SupplierCreateInput = {
               fornitore: String(item.fornitore ?? ''),
               email: String(item.email ?? ''),
             };
@@ -79,6 +79,42 @@ export async function POST(request: Request) {
     if (error instanceof SyntaxError) {
         return NextResponse.json({ message: 'Invalid JSON payload provided' }, { status: 400 });
     }
-    return NextResponse.json({ message: 'Failed to save data to database. Ensure data matches the Supplier model.' }, { status: 500 });
+    return NextResponse.json({ message: 'Failed to save data to database. Ensure data matches the Supplier model.' }, { status: '500' });
   }
+}
+
+
+export async function DELETE(request: Request) {
+    try {
+        const { ids } = await request.json();
+        
+        if (!Array.isArray(ids) || ids.some(id => typeof id !== 'number')) {
+            return NextResponse.json({ message: 'Invalid input. Expected an array of numbers.' }, { status: 400 });
+        }
+        
+        // Before deleting suppliers, we must delete related records in `LicensesOnSuppliers`
+        await prisma.licensesOnSuppliers.deleteMany({
+            where: {
+                supplierId: { in: ids },
+            },
+        });
+        
+        const deleteResponse = await prisma.supplier.deleteMany({
+            where: {
+                id: { in: ids },
+            },
+        });
+
+        return NextResponse.json({ message: `${deleteResponse.count} record(s) deleted successfully` }, { status: 200 });
+
+    } catch (error) {
+        console.error('Failed to delete suppliers:', error);
+        if (error instanceof Prisma.PrismaClientKnownRequestError) {
+             return NextResponse.json({ message: `Failed to delete records: ${error.message}`}, { status: 409 });
+        }
+        if (error instanceof SyntaxError) {
+            return NextResponse.json({ message: 'Invalid JSON payload provided' }, { status: 400 });
+        }
+        return NextResponse.json({ message: 'Failed to delete data from database.' }, { status: 500 });
+    }
 }
