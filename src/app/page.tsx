@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useState, useMemo, useCallback, KeyboardEvent as ReactKeyboardEvent, useEffect } from 'react';
@@ -9,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableCaption } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Download, ArrowUpDown, AlertCircle, CheckCircle2Icon, PlusCircle, Save, CalendarIcon, BellRing, LogIn, Building, FileText, LibrarySquare, Trash2 } from 'lucide-react';
+import { Download, ArrowUpDown, AlertCircle, CheckCircle2Icon, PlusCircle, Save, CalendarIcon, BellRing, LogIn, Building, FileText, LibrarySquare, Trash2, Search } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -289,6 +290,7 @@ const LicenseManagementPage: NextPage = () => {
   const [isDeleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [pendingEditCell, setPendingEditCell] = useState<EditingCell | null>(null);
   const [selectedRows, setSelectedRows] = useState(new Set<number>());
+  const [searchQuery, setSearchQuery] = useState('');
 
   const isAdmin = useMemo(() => session?.user?.clientRoles?.includes('administrator') ?? false, [session]);
 
@@ -401,11 +403,20 @@ const LicenseManagementPage: NextPage = () => {
     }
   }, [selectedRows, loadDataFromDB, isAdmin]);
 
-  const sortedTableData = useMemo(() => {
+  const filteredAndSortedData = useMemo(() => {
     if (!tableData) return null;
-    let sortableItems = [...tableData];
+    
+    let filteredData = [...tableData];
+    if (searchQuery) {
+        filteredData = filteredData.filter(row =>
+            Object.values(row).some(value =>
+                getDisplayValue(value).toLowerCase().includes(searchQuery.toLowerCase())
+            )
+        );
+    }
+
     if (sortConfig !== null) {
-      sortableItems.sort((a, b) => {
+      filteredData.sort((a, b) => {
         const valA = getDisplayValue(a[sortConfig.key]);
         const valB = getDisplayValue(b[sortConfig.key]);
         if (valA < valB) return sortConfig.direction === 'ascending' ? -1 : 1;
@@ -413,8 +424,9 @@ const LicenseManagementPage: NextPage = () => {
         return 0;
       });
     }
-    return sortableItems;
-  }, [tableData, sortConfig]);
+    
+    return filteredData;
+  }, [tableData, sortConfig, searchQuery]);
 
   const requestSort = (key: string) => {
     if (key === 'id' || key === 'suppliers' || key === 'rdas') return;
@@ -435,7 +447,7 @@ const LicenseManagementPage: NextPage = () => {
   };
 
   const exportToCsv = useCallback(() => {
-    if (!sortedTableData || !tableHeaders.length) {
+    if (!filteredAndSortedData || !tableHeaders.length) {
       setError("No data available to export.");
       return;
     }
@@ -444,7 +456,7 @@ const LicenseManagementPage: NextPage = () => {
     try {
       const exportableHeaders = tableHeaders.filter(h => h !== 'id');
       const csvHeader = exportableHeaders.map(escapeCsvCell).join(',');
-      const csvRows = sortedTableData.map(row =>
+      const csvRows = filteredAndSortedData.map(row =>
         exportableHeaders.map(header => escapeCsvCell(row[header])).join(',')
       );
       const csvContent = `${csvHeader}\n${csvRows.join('\n')}`;
@@ -463,7 +475,7 @@ const LicenseManagementPage: NextPage = () => {
     } catch (err) {
       setError(`Failed to export CSV: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }, [sortedTableData, tableHeaders]);
+  }, [filteredAndSortedData, tableHeaders]);
 
   const handleSaveEdit = useCallback(() => {
     if (!editingCell || !tableData) return;
@@ -730,6 +742,16 @@ const LicenseManagementPage: NextPage = () => {
               </CardDescription>
             </div>
             <div className="flex flex-col md:flex-row gap-2 w-full md:w-auto flex-wrap justify-end">
+                <div className="relative w-full md:w-auto">
+                    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                    <Input
+                        type="search"
+                        placeholder="Search..."
+                        className="pl-8 w-full md:w-[200px] lg:w-[250px] rounded-md"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                </div>
                <Button
                 onClick={handleNotify}
                 variant="outline"
@@ -782,7 +804,7 @@ const LicenseManagementPage: NextPage = () => {
                 variant="outline"
                 className="border-primary text-primary hover:bg-primary/10 hover:text-primary rounded-md w-full md:w-auto"
                 aria-label="Export table data to CSV"
-                disabled={isLoading || isNotifying || !sortedTableData || !sortedTableData.length}
+                disabled={isLoading || isNotifying || !filteredAndSortedData || !filteredAndSortedData.length}
               >
                 <Download className="mr-2 h-5 w-5" />
                 Export as CSV
@@ -798,12 +820,12 @@ const LicenseManagementPage: NextPage = () => {
                     </svg>
                     <p className="ml-3 text-muted-foreground">Loading data from database...</p>
                 </div>
-            ) : sortedTableData && sortedTableData.length === 0 && !isLoading ? (
-              <p className="text-muted-foreground text-center py-8">No license data to display. Try adding a row or loading JSON. If data was loaded from DB, it might be empty.</p>
-            ) : sortedTableData && sortedTableData.length > 0 ? (
+            ) : filteredAndSortedData && filteredAndSortedData.length === 0 && !isLoading ? (
+              <p className="text-muted-foreground text-center py-8">{searchQuery ? 'No results found.' : 'No license data to display. Try adding a row or loading JSON.'}</p>
+            ) : filteredAndSortedData && filteredAndSortedData.length > 0 ? (
             <div className="overflow-x-auto rounded-md border">
               <Table>
-                <TableCaption className="py-4">{tableData.length > 0 ? 'Data from database' : 'No data source'}. {sortedTableData.length > 0 ? `Found ${sortedTableData.length} rows.` : ''}</TableCaption>
+                <TableCaption className="py-4">{tableData.length > 0 ? 'Data from database' : 'No data source'}. {filteredAndSortedData.length > 0 ? `Found ${filteredAndSortedData.length} rows.` : ''}</TableCaption>
                 <TableHeader className="bg-muted/50">
                   <TableRow>
                      {isAdmin && (
@@ -837,7 +859,7 @@ const LicenseManagementPage: NextPage = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {sortedTableData.map((row, rowIndex) => (
+                  {filteredAndSortedData.map((row, rowIndex) => (
                     <TableRow key={row.id || rowIndex} className="hover:bg-muted/20 transition-colors data-[state=selected]:bg-muted" data-state={selectedRows.has(row.id) ? 'selected' : ''}>
                       {isAdmin && (
                         <TableCell className="p-2">
@@ -997,3 +1019,5 @@ const LicenseManagementPage: NextPage = () => {
 };
 
 export default LicenseManagementPage;
+
+    

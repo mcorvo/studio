@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useState, useMemo, useCallback, KeyboardEvent as ReactKeyboardEvent, useEffect } from 'react';
@@ -9,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableCaption } from "@/components/ui/table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ArrowUpDown, AlertCircle, CheckCircle2Icon, PlusCircle, Save, LogIn, FileText, Link2, Trash2 } from 'lucide-react';
+import { ArrowUpDown, AlertCircle, CheckCircle2Icon, PlusCircle, Save, LogIn, FileText, Link2, Trash2, Search } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -188,6 +189,7 @@ const RdaManagementPage: NextPage = () => {
   const [isDeleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [pendingEditCell, setPendingEditCell] = useState<EditingCell | null>(null);
   const [selectedRows, setSelectedRows] = useState(new Set<number>());
+  const [searchQuery, setSearchQuery] = useState('');
 
   const isAdmin = useMemo(() => session?.user?.clientRoles?.includes('administrator') ?? false, [session]);
 
@@ -298,11 +300,20 @@ const RdaManagementPage: NextPage = () => {
     }
   }, [selectedRows, loadDataFromDB, isAdmin]);
 
-  const sortedTableData = useMemo(() => {
+  const filteredAndSortedData = useMemo(() => {
     if (!tableData) return null;
-    let sortableItems = [...tableData];
+
+    let filteredData = [...tableData];
+    if (searchQuery) {
+        filteredData = filteredData.filter(row =>
+            Object.values(row).some(value =>
+                getDisplayValue(value).toLowerCase().includes(searchQuery.toLowerCase())
+            )
+        );
+    }
+
     if (sortConfig !== null) {
-      sortableItems.sort((a, b) => {
+      filteredData.sort((a, b) => {
         const valA = getDisplayValue(a[sortConfig.key]);
         const valB = getDisplayValue(b[sortConfig.key]);
         if (valA < valB) return sortConfig.direction === 'ascending' ? -1 : 1;
@@ -310,8 +321,9 @@ const RdaManagementPage: NextPage = () => {
         return 0;
       });
     }
-    return sortableItems;
-  }, [tableData, sortConfig]);
+
+    return filteredData;
+  }, [tableData, sortConfig, searchQuery]);
 
   const requestSort = (key: string) => {
     if (key === 'id') return;
@@ -515,6 +527,16 @@ const RdaManagementPage: NextPage = () => {
               <CardDescription>{isAdmin ? "'id' is database-generated and not editable. 'rda' must be unique. Save changes to the database." : "View-only access. You do not have permission to edit this data."}</CardDescription>
             </div>
             <div className="flex flex-col md:flex-row gap-2 w-full md:w-auto flex-wrap justify-end">
+                <div className="relative w-full md:w-auto">
+                    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                    <Input
+                        type="search"
+                        placeholder="Search..."
+                        className="pl-8 w-full md:w-[200px] lg:w-[250px] rounded-md"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                </div>
               {isAdmin && (
                 <>
                   {selectedRows.size > 0 && (
@@ -563,12 +585,12 @@ const RdaManagementPage: NextPage = () => {
                     </svg>
                     <p className="ml-3 text-muted-foreground">Loading data from database...</p>
                 </div>
-            ) : sortedTableData && sortedTableData.length === 0 && !isLoading ? (
-              <p className="text-muted-foreground text-center py-8">No RDA data to display. Try adding a row.</p>
-            ) : sortedTableData && sortedTableData.length > 0 ? (
+            ) : filteredAndSortedData && filteredAndSortedData.length === 0 && !isLoading ? (
+              <p className="text-muted-foreground text-center py-8">{searchQuery ? 'No results found.' : 'No RDA data to display. Try adding a row.'}</p>
+            ) : filteredAndSortedData && filteredAndSortedData.length > 0 ? (
             <div className="overflow-x-auto rounded-md border">
               <Table>
-                <TableCaption className="py-4">Data from database. Found {sortedTableData.length} rows.</TableCaption>
+                <TableCaption className="py-4">Data from database. Found {filteredAndSortedData.length} rows.</TableCaption>
                 <TableHeader className="bg-muted/50">
                   <TableRow>
                      {isAdmin && (
@@ -602,7 +624,7 @@ const RdaManagementPage: NextPage = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {sortedTableData.map((row, rowIndex) => (
+                  {filteredAndSortedData.map((row, rowIndex) => (
                     <TableRow key={row.id || rowIndex} className="hover:bg-muted/20 transition-colors data-[state=selected]:bg-muted" data-state={selectedRows.has(row.id) ? 'selected' : ''}>
                       {isAdmin && (
                         <TableCell className="p-2">
@@ -665,3 +687,5 @@ const RdaManagementPage: NextPage = () => {
 };
 
 export default RdaManagementPage;
+
+    
