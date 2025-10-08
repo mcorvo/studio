@@ -79,7 +79,7 @@ export async function POST(request: Request) {
     if (error instanceof SyntaxError) {
         return NextResponse.json({ message: 'Invalid JSON payload provided' }, { status: 400 });
     }
-    return NextResponse.json({ message: 'Failed to save data to database. Ensure data matches the Supplier model.' }, { status: '500' });
+    return NextResponse.json({ message: 'Failed to save data to database. Ensure data matches the Supplier model.' }, { status: 500 });
   }
 }
 

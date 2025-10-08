@@ -22,11 +22,15 @@ import type { NotifyExpiringLicensesOutput } from './notifyExpiringLicensesTypes
 
 function createEmailContent(license: { Prodotto: string; Scadenza: Date | null; Rivenditore: string | null; }) {
     const expirationDate = license.Scadenza ? format(license.Scadenza, 'yyyy-MM-dd') : 'N/A';
+   
+    const url = "https://rda.dsi.infn.it"
+    const linkText = `this link`;
+    const linkToRda = `<a href="${url}" target="_blank" rel="noopener noreferrer">${linkText}</a>`;
     
     const subject = `License Expiration Notice for ${license.Prodotto}`;
     
     const body = `
-Dear ${license.Rivenditore},
+Dear ${license.Rivenditore},\n
 
 This is a notification that the software license for the following product is expiring soon:
 
@@ -34,6 +38,9 @@ Product: ${license.Prodotto}
 Expiration Date: ${expirationDate}
 
 Please contact your client to arrange for a renewal.
+Start the administrative workflow following `
+
++ linkToRda + `. 
 
 Thank you,
 License Management System
