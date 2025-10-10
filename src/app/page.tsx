@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useState, useMemo, useCallback, KeyboardEvent as ReactKeyboardEvent, useEffect } from 'react';
@@ -451,29 +452,31 @@ const LicenseManagementPage: NextPage = () => {
 
   const filteredAndSortedData = useMemo(() => {
     if (!tableData) return null;
-    
+
     let filteredData = [...tableData];
     if (searchQuery) {
-        filteredData = filteredData.filter(row =>
-            Object.values(row).some(value =>
-                getDisplayValue(value).toLowerCase().includes(searchQuery.toLowerCase())
-            )
-        );
+      filteredData = filteredData.filter(row =>
+        Object.values(row).some(value =>
+          getDisplayValue(value).toLowerCase().includes(searchQuery.toLowerCase())
+        )
+      );
     }
 
     if (sortConfig !== null) {
-      const getStatusValue = (date: string | null | undefined): number => {
-        if (!date) return 2; // unknown
-        return isBefore(startOfDay(new Date()), new Date(date)) ? 0 : 1; // active, expired
-      };
       filteredData.sort((a, b) => {
+        const getStatusValue = (date: string | null | undefined): number => {
+          if (!date) return 2; // unknown
+          return isBefore(startOfDay(new Date()), new Date(date)) ? 0 : 1; // active, expired
+        };
+        
         if (sortConfig.key === 'Status') {
-            const valA = getStatusValue(a.Scadenza);
-            const valB = getStatusValue(b.Scadenza);
-            if (valA < valB) return sortConfig.direction === 'ascending' ? -1 : 1;
-            if (valA > valB) return sortConfig.direction === 'ascending' ? 1 : -1;
-            return 0;
+          const valA = getStatusValue(a.Scadenza);
+          const valB = getStatusValue(b.Scadenza);
+          if (valA < valB) return sortConfig.direction === 'ascending' ? -1 : 1;
+          if (valA > valB) return sortConfig.direction === 'ascending' ? 1 : -1;
+          return 0;
         }
+
         const valA = getDisplayValue(a[sortConfig.key]);
         const valB = getDisplayValue(b[sortConfig.key]);
         if (valA < valB) return sortConfig.direction === 'ascending' ? -1 : 1;
@@ -481,7 +484,7 @@ const LicenseManagementPage: NextPage = () => {
         return 0;
       });
     }
-    
+
     return filteredData;
   }, [tableData, sortConfig, searchQuery]);
 
@@ -1079,3 +1082,5 @@ const LicenseManagementPage: NextPage = () => {
 };
 
 export default LicenseManagementPage;
+
+    
