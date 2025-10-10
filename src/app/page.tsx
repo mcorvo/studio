@@ -14,7 +14,7 @@ import { Download, ArrowUpDown, AlertCircle, CheckCircle2Icon, PlusCircle, Save,
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Checkbox } from "@/components/ui/checkbox";
-import { format } from "date-fns";
+import { format, isBefore, startOfDay } from "date-fns";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
@@ -36,7 +36,7 @@ interface EditingCell {
   headerKey: string;
 }
 
-const LICENSE_MODEL_HEADERS = ['Produttore', 'Prodotto', 'Tipo_Licenza', 'Numero_Licenze', 'Bundle', 'Contratto', 'Rivenditore', 'Scadenza', 'suppliers', 'rdas'];
+const LICENSE_MODEL_HEADERS = ['Status', 'Produttore', 'Prodotto', 'Tipo_Licenza', 'Numero_Licenze', 'Bundle', 'Contratto', 'Rivenditore', 'Scadenza', 'suppliers', 'rdas'];
 
 const licenseFormSchema = z.object({
     Produttore: z.string().min(1, "Producer is required"),
@@ -59,12 +59,26 @@ const getAllKeys = (data: any[]): string[] => {
       Object.keys(item).forEach(key => allKeys.add(key));
     }
   });
-  const sortedKeys = Array.from(allKeys);
-  if (sortedKeys.includes('id')) {
-    sortedKeys.splice(sortedKeys.indexOf('id'), 1);
-    sortedKeys.unshift('id');
+
+  const baseHeaders = ['Status', 'Produttore', 'Prodotto', 'Tipo_Licenza', 'Numero_Licenze', 'Bundle', 'Contratto', 'Rivenditore', 'Scadenza', 'suppliers', 'rdas'];
+  const dynamicKeys = Array.from(allKeys).filter(key => !baseHeaders.includes(key) && key !== 'id');
+  
+  let finalHeaders = [...baseHeaders];
+  
+  const insertBefore = 'suppliers';
+  const insertIndex = finalHeaders.indexOf(insertBefore);
+  
+  if (insertIndex !== -1) {
+    finalHeaders.splice(insertIndex, 0, ...dynamicKeys);
+  } else {
+    finalHeaders.push(...dynamicKeys);
   }
-  return sortedKeys;
+
+  if (allKeys.has('id')) {
+    finalHeaders.unshift('id');
+  }
+  
+  return finalHeaders;
 };
 
 const getDisplayValue = (value: any): string => {
@@ -272,6 +286,39 @@ const AddLicenseDialog = ({ onSave, children }: { onSave: (data: LicenseFormValu
     );
 };
 
+const StatusLed = ({ date }: { date: string | null | undefined }) => {
+    let status: 'active' | 'expired' | 'unknown' = 'unknown';
+    let title = 'Status Unknown';
+
+    if (date) {
+        const expirationDate = new Date(date);
+        const today = startOfDay(new Date());
+        if (!isNaN(expirationDate.getTime())) {
+            if (isBefore(today, expirationDate)) {
+                status = 'active';
+                title = `Active, expires on ${format(expirationDate, 'PPP')}`;
+            } else {
+                status = 'expired';
+                title = `Expired on ${format(expirationDate, 'PPP')}`;
+            }
+        }
+    } else {
+        title = 'No expiration date';
+    }
+
+    const colorClass = {
+        active: 'bg-green-500',
+        expired: 'bg-red-500',
+        unknown: 'bg-gray-400',
+    }[status];
+
+    return (
+        <div className="flex items-center justify-center" title={title}>
+            <span className={`h-3 w-3 rounded-full ${colorClass}`}></span>
+        </div>
+    );
+};
+
 
 const LicenseManagementPage: NextPage = () => {
   const { data: session, status } = useSession();
@@ -417,6 +464,17 @@ const LicenseManagementPage: NextPage = () => {
 
     if (sortConfig !== null) {
       filteredData.sort((a, b) => {
+        if (sortConfig.key === 'Status') {
+            const getStatusValue = (date: string | null | undefined): number => {
+                if (!date) return 2; // unknown
+                return isBefore(startOfDay(new Date()), new Date(date)) ? 0 : 1; // active, expired
+            };
+            const valA = getStatusValue(a.Scadenza);
+            const valB = getStatusValue(b.Scadenza);
+            if (valA < valB) return sortConfig.direction === 'ascending' ? -1 : 1;
+            if (valA > valB) return sortConfig.direction === 'ascending' ? 1 : -1;
+            return 0;
+        }
         const valA = getDisplayValue(a[sortConfig.key]);
         const valB = getDisplayValue(b[sortConfig.key]);
         if (valA < valB) return sortConfig.direction === 'ascending' ? -1 : 1;
@@ -529,7 +587,7 @@ const LicenseManagementPage: NextPage = () => {
   };
 
   const handleCellClick = (rowIndex: number, headerKey: string) => {
-    if (!isAdmin || isLoading || headerKey === 'id' || headerKey === 'suppliers' || headerKey === 'rdas') return;
+    if (!isAdmin || isLoading || headerKey === 'id' || headerKey === 'suppliers' || headerKey === 'rdas' || headerKey === 'Status') return;
 
     if (editingCell && editingCell.rowIndex === rowIndex && editingCell.headerKey === headerKey) {
       return;
@@ -844,7 +902,7 @@ const LicenseManagementPage: NextPage = () => {
                         onClick={() => requestSort(headerKey)}
                         className={`cursor-pointer hover:bg-muted transition-colors select-none whitespace-nowrap p-3 text-sm font-medium ${sortConfig?.key === headerKey ? 'bg-muted text-primary' : ''} ${headerKey === 'id' || headerKey === 'suppliers' || headerKey === 'rdas' ? 'cursor-default' : ''}`}
                         aria-sort={sortConfig?.key === headerKey ? sortConfig.direction : 'none'}
-                        title={headerKey === 'id' ? 'ID (not sortable/editable)' : (headerKey === 'suppliers' ? 'Associated suppliers (not sortable/editable)' : (headerKey === 'rdas' ? 'Associated RDAs (not sortable/editable)' : `Sort by ${headerKey}`))}
+                        title={headerKey === 'id' ? 'ID (not sortable/editable)' : (headerKey === 'suppliers' ? 'Associated suppliers (not sortable/editable)' : (headerKey === 'rdas' ? 'Associated RDAs (not sortable/editable)' : (headerKey === 'Status' ? 'Sort by license status' : `Sort by ${headerKey}`))) }
                       >
                         <div className="flex items-center gap-1">
                           {headerKey}
@@ -877,7 +935,7 @@ const LicenseManagementPage: NextPage = () => {
                           key={`${row.id || rowIndex}-${headerKey}`}
                           className="p-0 text-sm relative"
                           onClickCapture={(e) => {
-                             if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).closest('[data-radix-popper-content-wrapper]') || headerKey === 'id' || headerKey === 'suppliers' || headerKey === 'rdas' || isNotifying) return;
+                             if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).closest('[data-radix-popper-content-wrapper]') || headerKey === 'id' || headerKey === 'suppliers' || headerKey === 'rdas' || isNotifying || headerKey === 'Status') return;
                              handleCellClick(rowIndex, headerKey);
                           }}
                         >
@@ -917,8 +975,11 @@ const LicenseManagementPage: NextPage = () => {
                                   className="h-full w-full p-3 border-0 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-0 rounded-none box-border bg-background/80"
                                 />
                             )
-                          ) : (
-                             headerKey === 'suppliers' && Array.isArray(row[headerKey]) && row[headerKey].length > 0 ? (
+                          ) : headerKey === 'Status' ? (
+                            <div className="p-3 w-full h-full box-border min-h-[2.5rem] flex items-center justify-center">
+                                <StatusLed date={row.Scadenza} />
+                            </div>
+                          ) : headerKey === 'suppliers' && Array.isArray(row[headerKey]) && row[headerKey].length > 0 ? (
                                 <Popover>
                                     <PopoverTrigger asChild>
                                         <div className="p-3 w-full h-full box-border min-h-[2.5rem] flex items-center cursor-pointer hover:bg-muted/30">
