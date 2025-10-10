@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import { useState, useMemo, useCallback, KeyboardEvent as ReactKeyboardEvent, useEffect } from 'react';
@@ -463,12 +462,12 @@ const LicenseManagementPage: NextPage = () => {
     }
 
     if (sortConfig !== null) {
+      const getStatusValue = (date: string | null | undefined): number => {
+        if (!date) return 2; // unknown
+        return isBefore(startOfDay(new Date()), new Date(date)) ? 0 : 1; // active, expired
+      };
       filteredData.sort((a, b) => {
         if (sortConfig.key === 'Status') {
-            const getStatusValue = (date: string | null | undefined): number => {
-                if (!date) return 2; // unknown
-                return isBefore(startOfDay(new Date()), new Date(date)) ? 0 : 1; // active, expired
-            };
             const valA = getStatusValue(a.Scadenza);
             const valB = getStatusValue(b.Scadenza);
             if (valA < valB) return sortConfig.direction === 'ascending' ? -1 : 1;
@@ -1080,5 +1079,3 @@ const LicenseManagementPage: NextPage = () => {
 };
 
 export default LicenseManagementPage;
-
-    
