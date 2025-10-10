@@ -462,13 +462,13 @@ const LicenseManagementPage: NextPage = () => {
       );
     }
 
+    const getStatusValue = (date: string | null | undefined): number => {
+      if (!date) return 2; // unknown
+      return isBefore(startOfDay(new Date()), new Date(date)) ? 0 : 1; // active, expired
+    };
+
     if (sortConfig !== null) {
       filteredData.sort((a, b) => {
-        const getStatusValue = (date: string | null | undefined): number => {
-          if (!date) return 2; // unknown
-          return isBefore(startOfDay(new Date()), new Date(date)) ? 0 : 1; // active, expired
-        };
-        
         if (sortConfig.key === 'Status') {
           const valA = getStatusValue(a.Scadenza);
           const valB = getStatusValue(b.Scadenza);
@@ -1082,5 +1082,3 @@ const LicenseManagementPage: NextPage = () => {
 };
 
 export default LicenseManagementPage;
-
-    
