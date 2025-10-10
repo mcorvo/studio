@@ -51,6 +51,39 @@ const licenseFormSchema = z.object({
 
 type LicenseFormValues = z.infer<typeof licenseFormSchema>;
 
+const StatusLed = ({ date }: { date: string | null | undefined }) => {
+    let status: 'active' | 'expired' | 'unknown' = 'unknown';
+    let title = 'Status Unknown';
+
+    if (date) {
+        const expirationDate = new Date(date);
+        const today = startOfDay(new Date());
+        if (!isNaN(expirationDate.getTime())) {
+            if (isBefore(today, expirationDate)) {
+                status = 'active';
+                title = `Active, expires on ${format(expirationDate, 'PPP')}`;
+            } else {
+                status = 'expired';
+                title = `Expired on ${format(expirationDate, 'PPP')}`;
+            }
+        }
+    } else {
+        title = 'No expiration date';
+    }
+
+    const colorClass = {
+        active: 'bg-green-500',
+        expired: 'bg-red-500',
+        unknown: 'bg-gray-400',
+    }[status];
+
+    return (
+        <div className="flex items-center justify-center" title={title}>
+            <span className={`h-3 w-3 rounded-full ${colorClass}`}></span>
+        </div>
+    );
+};
+
 
 const getAllKeys = (data: any[]): string[] => {
   const allKeys = new Set<string>();
@@ -286,39 +319,6 @@ const AddLicenseDialog = ({ onSave, children }: { onSave: (data: LicenseFormValu
     );
 };
 
-const StatusLed = ({ date }: { date: string | null | undefined }) => {
-    let status: 'active' | 'expired' | 'unknown' = 'unknown';
-    let title = 'Status Unknown';
-
-    if (date) {
-        const expirationDate = new Date(date);
-        const today = startOfDay(new Date());
-        if (!isNaN(expirationDate.getTime())) {
-            if (isBefore(today, expirationDate)) {
-                status = 'active';
-                title = `Active, expires on ${format(expirationDate, 'PPP')}`;
-            } else {
-                status = 'expired';
-                title = `Expired on ${format(expirationDate, 'PPP')}`;
-            }
-        }
-    } else {
-        title = 'No expiration date';
-    }
-
-    const colorClass = {
-        active: 'bg-green-500',
-        expired: 'bg-red-500',
-        unknown: 'bg-gray-400',
-    }[status];
-
-    return (
-        <div className="flex items-center justify-center" title={title}>
-            <span className={`h-3 w-3 rounded-full ${colorClass}`}></span>
-        </div>
-    );
-};
-
 
 const LicenseManagementPage: NextPage = () => {
   const { data: session, status } = useSession();
@@ -462,12 +462,12 @@ const LicenseManagementPage: NextPage = () => {
       );
     }
 
-    const getStatusValue = (date: string | null | undefined): number => {
-      if (!date) return 2; // unknown
-      return isBefore(startOfDay(new Date()), new Date(date)) ? 0 : 1; // active, expired
-    };
-
     if (sortConfig !== null) {
+      const getStatusValue = (date: string | null | undefined): number => {
+        if (!date) return 2; // unknown
+        return isBefore(startOfDay(new Date()), new Date(date)) ? 0 : 1; // active, expired
+      };
+
       filteredData.sort((a, b) => {
         if (sortConfig.key === 'Status') {
           const valA = getStatusValue(a.Scadenza);
@@ -1082,3 +1082,5 @@ const LicenseManagementPage: NextPage = () => {
 };
 
 export default LicenseManagementPage;
+
+    
