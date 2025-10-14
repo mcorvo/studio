@@ -1,6 +1,6 @@
 services:
   licensemgr:
-    image: search-field:latest
+    image: active-license:latest
     ports:
       - '127.0.0.1:3000:3000'
     environment:
