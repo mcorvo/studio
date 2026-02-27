@@ -977,7 +977,7 @@ const LicenseManagementPage: NextPage = () => {
                                   className="h-full w-full p-3 border-0 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-0 rounded-none box-border bg-background/80"
                                 />
                             )
-                          ) : headerKey === 'Status' ? (
+                          ) : (headerKey === 'Status' ? (
                             <div className="p-3 w-full h-full box-border min-h-[2.5rem] flex items-center justify-center">
                                 <StatusLed date={row.Scadenza} />
                             </div>
