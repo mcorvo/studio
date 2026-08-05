@@ -53,11 +53,14 @@ model Rda {
 }
 
 model Requests {
-  id          Int      @id @default(autoincrement())
-  Richiedente String
-  Prodotto    String
-  Quantita    Int
-  Budget      Float
-  Anno        Int
+  id               Int      @id @default(autoincrement())
+  Richiedente      String
+  Prodotto         String
+  Quantita         Int
+  Budget           Float
+  Anno             Int
+  Referente        String   @default("")
+  Modulo_Funzione  String   @default("")
+  Origine_dei_fondi String  @default("")
 }
 

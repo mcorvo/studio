@@ -1,6 +1,7 @@
 services:
   licensemgr:
-    image: active-license:latest
+    #image: active-license-next:latest
+    image: requirements-license:latest
     ports:
       - '127.0.0.1:3000:3000'
     environment:

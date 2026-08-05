@@ -24,7 +24,7 @@ interface EditingCell {
   headerKey: string;
 }
 
-const REQUESTS_MODEL_HEADERS = ['Richiedente', 'Prodotto', 'Quantita', 'Budget', 'Anno'];
+const REQUESTS_MODEL_HEADERS = ['Richiedente', 'Prodotto', 'Quantita', 'Budget', 'Anno', 'Referente', 'Modulo_Funzione', 'Origine_dei_fondi'];
 
 const getAllKeys = (data: any[]): string[] => {
   const allKeys = new Set<string>();
